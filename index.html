@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>OYEN — One Person Company Workspace</title>
+  <style>
+    body{font-family:system-ui,Segoe UI,Arial,sans-serif;max-width:860px;margin:24px auto;padding:0 16px;background:#f7f8fa;color:#111}
+    .card{background:#fff;border:1px solid #e5e7eb;border-radius:12px;padding:16px;margin-bottom:14px}
+    .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+    input,textarea,button,select{font:inherit;padding:10px;border-radius:8px;border:1px solid #cbd5e1}
+    input,textarea{width:100%;box-sizing:border-box}
+    button{cursor:pointer;background:#0f766e;color:#fff;border:none;font-weight:600}
+    button.sec{background:#334155}
+    .log{background:#0b1020;color:#e2e8f0;padding:12px;border-radius:8px;font-size:13px;white-space:pre-wrap;max-height:260px;overflow:auto}
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h2>OYEN — CEO / Orchestrator</h2>
+    <div class="row">
+      <input id="tokenInput" type="password" placeholder="Masukkan SECRET_TOKEN (contoh: OYEN-SAYANG-PAPA)" style="flex:1;min-width:240px" />
+      <label style="display:flex;align-items:center;gap:6px"><input id="voiceReply" type="checkbox" checked /> Suara OYEN</label>
+    </div>
+    <textarea id="cmdInput" rows="3" placeholder="Contoh: 'Catat expense kopi 45000 jam 19:30' atau 'Rute 2027-01-09 dari Golf Lake ke Cirebon non toll'" style="margin-top:10px"></textarea>
+    <div class="row">
+      <button id="micBtn" class="sec" type="button">🎤 Mic (Live STT)</button>
+      <button id="parseBtn" type="button">Siapkan Draft (ANNA / ANTON)</button>
+      <button id="sendBtn" type="button">Kirim ke Sheet (Konfirmasi)</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <strong>Draft Payload (Cek Sebelum Kirim)</strong>
+    <textarea id="payloadBox" rows="8" style="margin-top:8px;font-family:monospace;font-size:12px"></textarea>
+  </div>
+
+  <div class="card">
+    <strong>Log OYEN</strong>
+    <div id="logBox" class="log" style="margin-top:8px">Siap. Masukkan token lalu uji 1 perintah.</div>
+  </div>
+
+<script>
+const WEB_APP_URL = "https://script.google.com/macros/s/AKfycbwU_kMhCNJBnyWKzHm4EM3ZSijaFI9Q9A1Gven2jwBtJHfMa-yGCiICW0MCJCGbFCLa/exec";
+const logBox = document.getElementById("logBox");
+const speak = (t) => {
+  if (!document.getElementById("voiceReply").checked || !("speechSynthesis" in window)) return;
+  const u = new SpeechSynthesisUtterance(t); u.lang = "id-ID"; speechSynthesis.cancel(); speechSynthesis.speak(u);
+};
+const log = (m) => { logBox.textContent += "\n" + m; logBox.scrollTop = logBox.scrollHeight; };
+
+// Live Voice-to-Text (Chrome/Edge)
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+if (SR) {
+  const rec = new SR(); rec.lang = "id-ID"; rec.interimResults = true;
+  document.getElementById("micBtn").onclick = () => { rec.start(); log("OYEN: Silakan bicara, Pak Hudi..."); };
+  rec.onresult = (e) => {
+    const txt = Array.from(e.results).map(r => r[0].transcript).join("");
+    document.getElementById("cmdInput").value = txt;
+  };
+}
+
+document.getElementById("parseBtn").onclick = () => {
+  const raw = document.getElementById("cmdInput").value.trim();
+  const token = document.getElementById("tokenInput").value.trim();
+  const isAnton = /rute|tol|hotel|kuliner|cirebon|perjalanan|itinerary/i.test(raw);
+  const now = new Date();
+  const payload = isAnton ? {
+    token, agent: "ANTON",
+    data: { date: "2027-01-09", day: "Saturday", departTime: "04:00", from: "Golf Lake Resident,Jakarta", remarks1: raw, tollType: "Non toll", tollFee: 0, timeLapse: "06:46", distanceKm: 273, to: "Cirebon", arrivalTime: "10:46", estStay: "00:30", remarks2: "Draft", remarks3: "", statusMemory: "Disarankan" }
+  } : {
+    token, agent: "ANNA",
+    data: { date: now.toISOString().slice(0,10), day: now.toLocaleDateString("en-US",{weekday:"long"}), time: now.toTimeString().slice(0,5), category: "Kuliner", details: raw || "Expense", value: 0, inputVia: "voice/text", remarks: "Draft" }
+  };
+  document.getElementById("payloadBox").value = JSON.stringify(payload, null, 2);
+  const msg = `Draft siap untuk ${payload.agent}. Silakan periksa sebelum klik Kirim.`;
+  log("OYEN: " + msg); speak(msg);
+};
+
+document.getElementById("sendBtn").onclick = async () => {
+  try {
+    const res = await fetch(WEB_APP_URL, { method: "POST", body: document.getElementById("payloadBox").value });
+    const txt = await res.text();
+    log("SERVER: " + txt);
+    speak("Data sudah dikirim ke sheet, Pak Hudi.");
+  } catch (err) {
+    log("ERROR (cek CORS/Deploy 'Anyone'): " + err.message);
+  }
+};
+</script>
+</body>
+</html>
