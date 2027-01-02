@@ -1,0 +1,84 @@
+<script>
+const APP_VERSION = "v1.4.1-20270102";
+let lastSpeakAt = 0;
+
+function scoreIndonesianFemaleVoice(v) {
+  const name = (v.name || "").toLowerCase();
+  const lang = (v.lang || "").toLowerCase();
+  let score = 0;
+
+  if (lang.startsWith("id")) score += 100;
+  if (/indonesia|bahasa indonesia|gadis|damayanti|ayu|arini|wati/.test(name)) score += 60;
+  if (/female|woman|wanita|natural|neural|online/.test(name)) score += 35;
+
+  // Penalti tegas agar tidak jatuh ke suara laki-laki / robot Amerika
+  if (/en-us|american|united states|guy|david|mark|daniel|arthur|male|man/.test(name + " " + lang)) {
+    score -= 200;
+  }
+  return score;
+}
+
+function populateVoices() {
+  if (!("speechSynthesis" in window)) return;
+  availableVoices = window.speechSynthesis.getVoices() || [];
+  const current = voiceSelect.value;
+  voiceSelect.innerHTML = '<option value="">Auto Wanita Indonesia Dewasa (id-ID)</option>';
+
+  let bestIdx = -1;
+  let bestScore = -999;
+
+  availableVoices.forEach((v, idx) => {
+    const opt = document.createElement("option");
+    opt.value = String(idx);
+    opt.textContent = `${v.name} (${v.lang})`;
+    voiceSelect.appendChild(opt);
+
+    const s = scoreIndonesianFemaleVoice(v);
+    if (s > bestScore) {
+      bestScore = s;
+      bestIdx = idx;
+    }
+  });
+
+  if (current) {
+    voiceSelect.value = current;
+  } else if (bestIdx >= 0 && bestScore > 0) {
+    voiceSelect.value = String(bestIdx);
+  }
+}
+
+const speak = (text, force = false) => {
+  const now = Date.now();
+  // Cegah klik/event beruntun menumpuk suara
+  if (!force && now - lastSpeakAt < 1200) return;
+  lastSpeakAt = now;
+
+  log("OYEN: " + text);
+  const enabled = force || document.getElementById("voiceReply").checked;
+  if (!enabled || !("speechSynthesis" in window) || (isListening && !force)) return;
+
+  try {
+    window.speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+
+    const picked = availableVoices[Number(voiceSelect.value)];
+    if (picked) {
+      u.voice = picked;
+      u.lang = picked.lang || "id-ID";
+    } else {
+      u.lang = "id-ID";
+    }
+
+    // Karakter wanita dewasa yang tenang & natural (hindari pitch terlalu tinggi/robotik)
+    u.pitch = 1.04;
+    u.rate = 0.96;
+    u.volume = 1.0;
+
+    setStatus("speaking", "OYEN BERBICARA");
+    u.onend = u.onerror = () => { if (!isListening) setStatus("", "STANDBY"); };
+    window.speechSynthesis.speak(u);
+  } catch (e) {
+    log("Audio error: " + e.message);
+  }
+};
+</script>
